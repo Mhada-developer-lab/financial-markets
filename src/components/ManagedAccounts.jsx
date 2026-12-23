@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { collection, getDocs } from "firebase/firestore";
-import { db } from "../firebase";
+import { apiRequest } from "../services/api";
 import { inviteAccount, resendInvitation, sendAccountPasswordReset, setAccountPermissions, setAccountRole, setAccountStatus, updateManagedProfile } from "../services/rbac";
 
 const staffPermissions = [
@@ -12,8 +11,8 @@ const staffPermissions = [
 ];
 
 async function fetchAccounts() {
-  const snapshot = await getDocs(collection(db, "users"));
-  return snapshot.docs.map((userDoc) => ({ uid: userDoc.id, ...userDoc.data() }));
+  const result = await apiRequest("/users");
+  return result.users;
 }
 
 export default function ManagedAccounts({ mode }) {
@@ -24,6 +23,7 @@ export default function ManagedAccounts({ mode }) {
   const [busyUid, setBusyUid] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [shareableUrl, setShareableUrl] = useState("");
   const [form, setForm] = useState({ name: "", email: "", phone: "" });
   const [permissions, setPermissions] = useState([]);
   const [inviting, setInviting] = useState(false);
@@ -67,14 +67,16 @@ export default function ManagedAccounts({ mode }) {
     event.preventDefault();
     setError("");
     setSuccess("");
+    setShareableUrl("");
     setInviting(true);
     try {
-      await inviteAccount({
+      const invitation = await inviteAccount({
         ...form,
         role: inviteRole,
         permissions: isAdmin ? [] : permissions,
       });
-      setSuccess(`Invitation sent to ${form.email.trim()}.`);
+      setSuccess(invitation.emailSent ? `Invitation email sent to ${form.email.trim()}.` : `Invitation created for ${form.email.trim()}; copy and share the link below.`);
+      setShareableUrl(invitation.invitationUrl || "");
       setForm({ name: "", email: "", phone: "" });
       setPermissions([]);
       await loadAccounts();
@@ -120,10 +122,12 @@ export default function ManagedAccounts({ mode }) {
   const resend = async (uid) => {
     setError("");
     setSuccess("");
+    setShareableUrl("");
     setBusyUid(uid);
     try {
-      await resendInvitation(uid);
-      setSuccess("A fresh password setup link has been emailed.");
+      const invitation = await resendInvitation(uid);
+      setSuccess(invitation.emailSent ? "A fresh password setup link has been emailed." : "A fresh invitation link is ready to share.");
+      setShareableUrl(invitation.invitationUrl || "");
     } catch (resendError) {
       reportError(resendError, "Unable to resend the invitation.");
     } finally {
@@ -134,10 +138,12 @@ export default function ManagedAccounts({ mode }) {
   const resetPassword = async (uid) => {
     setError("");
     setSuccess("");
+    setShareableUrl("");
     setBusyUid(uid);
     try {
-      await sendAccountPasswordReset(uid);
-      setSuccess("A secure password reset link has been emailed.");
+      const reset = await sendAccountPasswordReset(uid);
+      setSuccess(reset.emailSent ? "A secure password reset link has been emailed." : "A secure password reset link is ready to share.");
+      setShareableUrl(reset.resetUrl || "");
     } catch (resetError) {
       reportError(resetError, "Unable to send a password reset email.");
     } finally {
@@ -224,6 +230,7 @@ export default function ManagedAccounts({ mode }) {
         </form>
         {error && <p className="auth-error" role="alert">{error}</p>}
         {success && <p className="auth-success" role="status">{success}</p>}
+        {shareableUrl && <label className="invite-share-link">Invitation/reset link<input readOnly value={shareableUrl} onFocus={(event) => event.target.select()} /></label>}
       </section>
 
       <section className="dashboard-panel">

@@ -1,16 +1,8 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import {
-  browserLocalPersistence,
-  browserSessionPersistence,
-  sendPasswordResetEmail,
-  setPersistence,
-  signInWithEmailAndPassword,
-  signOut,
-} from "firebase/auth";
 import { TrendingUp, Eye, EyeOff, ArrowRight } from "lucide-react";
-import { auth } from "../firebase";
-import { ensureUserProfile } from "../services/userProfile";
+import { apiRequest } from "../services/api";
+import useAuth from "../services/useAuth";
 import "./Auth.css";
 
 const dashboardPaths = {
@@ -21,6 +13,7 @@ const dashboardPaths = {
 
 export default function Login({ forgot = false }) {
   const navigate = useNavigate();
+  const { setSession } = useAuth();
   const [showPassword, setShowPassword] = useState(false);
   const [form, setForm] = useState({ email: "", password: "" });
   const [remember, setRemember] = useState(false);
@@ -37,22 +30,21 @@ export default function Login({ forgot = false }) {
     try {
       const email = form.email.trim().toLowerCase();
       if (forgot) {
-        await sendPasswordResetEmail(auth, email);
-        setSuccess("Password reset email sent. Check your inbox.");
+        const result = await apiRequest("/auth/forgot-password", { method: "POST", body: { email } });
+        setSuccess(result.message || "If the account exists, password reset instructions have been sent.");
         return;
       }
 
-      await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence);
-      const credential = await signInWithEmailAndPassword(auth, email, form.password);
-      const profile = await ensureUserProfile(credential.user);
-      if (profile.status === "suspended") {
-        await signOut(auth);
-        throw new Error("This account has been suspended. Contact an administrator.");
+      const session = await apiRequest("/auth/login", {
+        method: "POST",
+        body: { email, password: form.password },
+      });
+      if (session.user.status !== "active") {
+        throw new Error("This account is not active. Contact an administrator.");
       }
-
-      const destination = dashboardPaths[profile.role];
+      setSession(session, remember);
+      const destination = dashboardPaths[session.user.role];
       if (!destination) {
-        await signOut(auth);
         throw new Error("Your account does not have a supported role.");
       }
 

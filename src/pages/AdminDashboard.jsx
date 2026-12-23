@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { collection, getDocs, limit, orderBy, query } from "firebase/firestore";
 import { Activity, BookOpen, ShieldCheck, Users } from "lucide-react";
 import DashboardLayout from "../components/DashboardLayout";
 import ManagedAccounts from "../components/ManagedAccounts";
-import { db } from "../firebase";
+import CEOContentManager from "../components/CEOContentManager";
+import AdminPayments from "../components/AdminPayments";
+import HomepageEditor from "../components/HomepageEditor";
+import { apiRequest } from "../services/api";
 
 const menuItems = [
   "System Overview",
@@ -14,24 +16,22 @@ const menuItems = [
   "Signals Management",
   "Payments Management",
   "Books Management",
-  "Website Management",
+  "Live Classes Management",
+  "Homepage Editor",
+  "Testimonials Management",
+  "Team Management",
   "Activity Logs",
   "Financial Reports",
 ];
 
-function formatTime(timestamp) {
-  if (!timestamp?.toDate) return "Just now";
-  return timestamp.toDate().toLocaleString();
-}
-
 async function fetchUsers() {
-  const snapshot = await getDocs(collection(db, "users"));
-  return snapshot.docs.map((userDoc) => userDoc.data());
+  const result = await apiRequest("/users");
+  return result.users;
 }
 
 async function fetchAuditLogs() {
-  const snapshot = await getDocs(query(collection(db, "auditLogs"), orderBy("createdAt", "desc"), limit(50)));
-  return snapshot.docs.map((log) => ({ id: log.id, ...log.data() }));
+  const result = await apiRequest("/audit-logs?limit=50");
+  return result.logs;
 }
 
 export default function AdminDashboard() {
@@ -95,6 +95,17 @@ export default function AdminDashboard() {
   const renderActiveView = () => {
     if (active === "CEO Management") return <ManagedAccounts mode="admin" />;
     if (active === "Users Management" || active === "Roles & Permissions") return <ManagedAccounts mode="admin-users" />;
+    if (active === "Payments Management") return <AdminPayments />;
+    if (active === "Homepage Editor") return <HomepageEditor />;
+    const contentFilters = {
+      "Courses Management": "course",
+      "Signals Management": "signal",
+      "Books Management": "book",
+      "Live Classes Management": "liveClass",
+      "Testimonials Management": "testimonial",
+      "Team Management": "teamMember",
+    };
+    if (contentFilters[active]) return <CEOContentManager key={active} initialFilter={contentFilters[active]} />;
     if (active === "Activity Logs") {
       return (
         <section className="dashboard-panel">
@@ -112,8 +123,8 @@ export default function AdminDashboard() {
                 <thead><tr><th>Action</th><th>Actor UID</th><th>Target UID</th><th>Details</th><th>Time</th></tr></thead>
                 <tbody>{logs.map((log) => (
                   <tr key={log.id}>
-                    <td>{log.action}</td><td>{log.actorUid || "—"}</td><td>{log.targetUid || "—"}</td>
-                    <td>{JSON.stringify(log.details || {})}</td><td>{formatTime(log.createdAt)}</td>
+                    <td>{log.action}</td><td>{log.actorUid || "—"}</td><td>{log.entityId || "—"}</td>
+                    <td>{JSON.stringify(log.details || {})}</td><td>{log.createdAt ? new Date(log.createdAt).toLocaleString() : "—"}</td>
                   </tr>
                 ))}</tbody>
               </table>
@@ -130,7 +141,7 @@ export default function AdminDashboard() {
         [Users, "Total accounts", loading ? "…" : users.length],
         [ShieldCheck, "CEO accounts", loading ? "…" : ceos],
         [Activity, "Customer accounts", loading ? "…" : customers],
-        [BookOpen, "Content services", "Not connected"],
+        [BookOpen, "Content services", "SQLite connected"],
       ];
       return (
         <>
@@ -145,12 +156,12 @@ export default function AdminDashboard() {
           <div className="dashboard-grid role-dashboard-grid">
             <section className="dashboard-panel executive-note">
               <h2>System access controls</h2>
-              <p>Role and account-status changes are enforced by Firebase Admin-backed callable endpoints. Client-side profile writes cannot grant roles or permissions.</p>
+              <p>Role and account-status changes are checked by the Express API against the SQLite user record. Client-side profile data cannot grant roles or permissions.</p>
               <button className="role-action-button" type="button" onClick={() => setActive("CEO Management")}>Manage accounts</button>
             </section>
             <section className="dashboard-panel executive-note">
               <h2>Content and reports</h2>
-              <p>Course, signal, payment, storage-health, and financial metrics need dedicated production data sources. They are intentionally not shown as fabricated live data.</p>
+              <p>Content, payment records, invitations, and audit history are stored in the shared SQLite database.</p>
             </section>
           </div>
         </>

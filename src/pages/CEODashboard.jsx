@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { collection, getDocs, limit, query, where } from "firebase/firestore";
 import { Activity, Building2, BookOpen, ChartNoAxesCombined, Users } from "lucide-react";
 import DashboardLayout from "../components/DashboardLayout";
 import ManagedAccounts from "../components/ManagedAccounts";
-import { db } from "../firebase";
+import CEOContentManager from "../components/CEOContentManager";
+import HomepageEditor from "../components/HomepageEditor";
+import { apiRequest } from "../services/api";
 
 const menuItems = [
   "Organisation Overview",
@@ -12,6 +13,8 @@ const menuItems = [
   "Revenue Reports",
   "Performance Analytics",
   "Courses Management",
+  "Content Management",
+  "Homepage Editor",
   "Organisation Reports",
   "Customer Activity",
 ];
@@ -26,9 +29,9 @@ export default function CEODashboard() {
 
   useEffect(() => {
     let activeRequest = true;
-    getDocs(collection(db, "users"))
-      .then((snapshot) => {
-        if (activeRequest) setAccounts(snapshot.docs.map((userDoc) => userDoc.data()));
+    apiRequest("/users")
+      .then((result) => {
+        if (activeRequest) setAccounts(result.users);
       })
       .catch((loadError) => {
         if (activeRequest) setError(loadError instanceof Error ? loadError.message : "Unable to load organisation accounts.");
@@ -42,11 +45,10 @@ export default function CEODashboard() {
   useEffect(() => {
     if (active !== "Customer Activity") return;
     let activeRequest = true;
-    getDocs(query(collection(db, "auditLogs"), where("targetRole", "==", "customer"), limit(50)))
-      .then((snapshot) => {
+    apiRequest("/audit-logs?limit=50")
+      .then((result) => {
         if (activeRequest) {
-          setActivity(snapshot.docs.map((event) => ({ id: event.id, ...event.data() }))
-            .sort((left, right) => (right.createdAt?.seconds || 0) - (left.createdAt?.seconds || 0)));
+          setActivity(result.logs);
           setError("");
         }
       })
@@ -73,6 +75,10 @@ export default function CEODashboard() {
     if (active === "Staff Management") {
       return <ManagedAccounts mode="ceo-staff" />;
     }
+    if (active === "Content Management" || active === "Courses Management") {
+      return <CEOContentManager key={active} initialFilter={active === "Courses Management" ? "course" : "all"} />;
+    }
+    if (active === "Homepage Editor") return <HomepageEditor />;
     if (active === "Customer Activity") {
       return (
         <section className="dashboard-panel">
@@ -84,8 +90,8 @@ export default function CEODashboard() {
                 <thead><tr><th>Action</th><th>Actor role</th><th>Customer UID</th><th>Details</th><th>Time</th></tr></thead>
                 <tbody>{activity.map((event) => (
                   <tr key={event.id}>
-                    <td>{event.action}</td><td>{event.actorRole || "—"}</td><td>{event.targetUid || "—"}</td>
-                    <td>{JSON.stringify(event.details || {})}</td><td>{event.createdAt?.toDate?.().toLocaleString() || "Just now"}</td>
+                    <td>{event.action}</td><td>{event.actorRole || "—"}</td><td>{event.entityId || "—"}</td>
+                    <td>{JSON.stringify(event.details || {})}</td><td>{event.createdAt ? new Date(event.createdAt).toLocaleString() : "—"}</td>
                   </tr>
                 ))}</tbody>
               </table>
@@ -99,7 +105,7 @@ export default function CEODashboard() {
       const metrics = [
         [Users, "Shared customer accounts", loading ? "…" : customers.length],
         [Building2, "Permitted staff", loading ? "…" : staff.length],
-        [BookOpen, "Courses", "Not connected"],
+        [BookOpen, "Courses", "CMS enabled"],
         [ChartNoAxesCombined, "Revenue reporting", "Not connected"],
       ];
       return (
@@ -115,7 +121,7 @@ export default function CEODashboard() {
           <section className="dashboard-panel executive-note">
             <h2>Organisation Overview</h2>
             <p>Customer accounts are shared across the CEO team. You can invite customers, grant only the listed staff capabilities, and manage customer account status.</p>
-            <p>Revenue, course performance, and organisation reports are not connected to a trusted reporting data source yet, so this dashboard does not display sample figures as live results.</p>
+            <p>Kozi, signals, vitabu, live classes, na maudhui ya website vinasimamiwa kwenye Content Management. Revenue na ripoti za taasisi zitasalia bila takwimu hadi ziunganishwe na chanzo cha data kinachoaminika.</p>
             <button className="role-action-button" type="button" onClick={() => setActive("Customer Management")}>Manage customers</button>
           </section>
         </>
@@ -130,7 +136,7 @@ export default function CEODashboard() {
   };
 
   return (
-    <DashboardLayout title="Organisation Overview" role="CEO" menuItems={menuItems} activeItem={active} onMenuChange={changeActiveView}>
+    <DashboardLayout title={active} role="CEO" menuItems={menuItems} activeItem={active} onMenuChange={changeActiveView}>
       {renderActiveView()}
     </DashboardLayout>
   );

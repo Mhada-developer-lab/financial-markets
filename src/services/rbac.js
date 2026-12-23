@@ -1,44 +1,33 @@
-import { getFunctions, httpsCallable } from "firebase/functions";
-import { app } from "../firebase";
-
-const functions = getFunctions(app, "us-central1");
+import { apiRequest } from "./api";
 
 export async function inviteAccount(account) {
-  const invite = httpsCallable(functions, "inviteAccount");
-  return (await invite(account)).data;
+  return apiRequest("/invitations", { method: "POST", body: account });
 }
 
 export async function resendInvitation(uid) {
-  const resend = httpsCallable(functions, "resendInvitation");
-  return (await resend({ uid })).data;
+  return apiRequest(`/invitations/${encodeURIComponent(uid)}/resend`, { method: "POST" });
 }
 
 export async function sendAccountPasswordReset(uid) {
-  const sendReset = httpsCallable(functions, "sendAccountPasswordReset");
-  return (await sendReset({ uid })).data;
+  return apiRequest(`/users/${encodeURIComponent(uid)}/reset-password`, { method: "POST" });
 }
 
 export async function setAccountStatus(uid, status) {
-  const updateStatus = httpsCallable(functions, "setAccountStatus");
-  return (await updateStatus({ uid, status })).data;
+  return apiRequest(`/users/${encodeURIComponent(uid)}`, { method: "PATCH", body: { status } });
 }
 
 export async function setAccountRole(uid, role) {
-  const updateRole = httpsCallable(functions, "setAccountRole");
-  return (await updateRole({ uid, role })).data;
+  return apiRequest(`/users/${encodeURIComponent(uid)}`, { method: "PATCH", body: { role } });
 }
 
 export async function setAccountPermissions(uid, permissions) {
-  const updatePermissions = httpsCallable(functions, "setAccountPermissions");
-  return (await updatePermissions({ uid, permissions })).data;
+  return apiRequest(`/users/${encodeURIComponent(uid)}`, { method: "PATCH", body: { permissions } });
 }
 
 export async function updateManagedProfile(uid, name, phone) {
-  const updateProfile = httpsCallable(functions, "updateManagedProfile");
-  return (await updateProfile({ uid, name, phone })).data;
+  return apiRequest(`/users/${encodeURIComponent(uid)}`, { method: "PATCH", body: { name, phone } });
 }
 
-export async function updateOwnProfile(name, phone) {
-  const updateProfile = httpsCallable(functions, "updateOwnProfile");
-  return (await updateProfile({ name, phone })).data;
+export async function updateOwnProfile(uid, name, phone) {
+  return apiRequest(`/users/${encodeURIComponent(uid)}`, { method: "PATCH", body: { name, phone } });
 }

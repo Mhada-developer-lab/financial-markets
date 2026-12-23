@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { signOut } from "firebase/auth";
+import { Link } from "react-router-dom";
 import {
   TrendingUp,
   LayoutDashboard,
@@ -29,9 +28,10 @@ import {
   ScrollText,
   Users,
   Activity,
+  FilePenLine,
 } from "lucide-react";
 import "./Dashboard.css";
-import { auth } from "../firebase";
+import useAuth from "../services/useAuth";
 
 const defaultLabels = ["Overview", "My Courses", "Signals", "Live Classes", "IT Services", "Community", "Settings"];
 const menuIcons = {
@@ -59,12 +59,14 @@ const menuIcons = {
   "Users Management": Users,
   "Roles & Permissions": ShieldCheck,
   "Courses Management": BookOpen,
+  "Content Management": FilePenLine,
   "Lessons Management": BookMarked,
   "Signals Management": Radio,
   "Books Management": Library,
   "Payments Management": CreditCard,
   "Live Classes Management": CalendarDays,
   "Website Management": Globe,
+  "Homepage Editor": Globe,
   "Support Management": Headphones,
   "System Settings": Settings,
   "Activity Logs": ScrollText,
@@ -75,19 +77,11 @@ const menuIcons = {
 
 export default function DashboardLayout({ title, role, children, menuItems, activeItem, onMenuChange }) {
   const [open, setOpen] = useState(false);
-  const [logoutError, setLogoutError] = useState("");
-  const navigate = useNavigate();
-  const user = auth.currentUser;
+  const { user, logout } = useAuth();
   const dashboardTheme = role === "System Admin" ? "admin" : role === "CEO" ? "ceo" : "customer";
-
-  const logout = async () => {
-    setLogoutError("");
-    try {
-      await signOut(auth);
-      navigate("/", { replace: true });
-    } catch (error) {
-      setLogoutError(error instanceof Error ? error.message : "Unable to sign out.");
-    }
+  const handleLogout = () => {
+    logout();
+    window.location.replace("/");
   };
 
   return (
@@ -109,7 +103,7 @@ export default function DashboardLayout({ title, role, children, menuItems, acti
             </button>;
           })}
         </nav>
-        <button className="sidebar-logout" onClick={logout}><LogOut size={17}/>Logout</button>
+        <button className="sidebar-logout" onClick={handleLogout}><LogOut size={17}/>Logout</button>
       </aside>
       <div className="dashboard-main">
         <header className="dashboard-header">
@@ -117,12 +111,12 @@ export default function DashboardLayout({ title, role, children, menuItems, acti
           <div><small>{role} dashboard</small><h1>{title}</h1></div>
           <div className="dashboard-actions">
             <button aria-label="Notifications"><Bell size={18}/><span></span></button>
-            <div className="dashboard-avatar">{(user?.displayName || user?.email || "M").charAt(0).toUpperCase()}</div>
-            <div className="dashboard-user"><strong>{user?.displayName || user?.email || "Member"}</strong><small>{role}</small></div>
+            <div className="dashboard-avatar">{(user?.name || user?.email || "M").charAt(0).toUpperCase()}</div>
+            <div className="dashboard-user"><strong>{user?.name || user?.email || "Member"}</strong><small>{role}</small></div>
+            <button type="button" className="dashboard-logout-header" onClick={handleLogout}><LogOut size={16}/><span>Logout</span></button>
           </div>
         </header>
         {open && <button className="sidebar-overlay" aria-label="Close menu" onClick={()=>setOpen(false)}></button>}
-        {logoutError && <p className="dashboard-logout-error" role="alert">{logoutError}</p>}
         <main className="dashboard-content">{children}</main>
       </div>
     </div>
